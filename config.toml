@@ -43,7 +43,7 @@ DOTS_KANATA_HTTPS='https://github.com/r3b1s/kanata-enthium'
 DOTS_KANATA_SSH='git@github.com:r3b1s/kanata-enthium.git'
 
 ## Pi default global cfg | Safety catch-all. Pi-derivative harnesses like oh-my-pi will clobber Pi's cfg files & sessions
-PI_CODING_AGENT_DIR="/home/$USER/.pi/agent"
+# PI_CODING_AGENT_DIR="/home/$USER/.pi/agent"
 
 
 
