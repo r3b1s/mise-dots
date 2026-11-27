@@ -14,12 +14,17 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 | `services:paseo` | Paseo AI coding agent daemon user service | User | `--netbird`, `--tailscale`, `--remove`, `-n` |
 | `services:paseo:upgrade` | Upgrade Paseo CLI and desktop app | User | `-n` |
 | `services:paseo:appimage` | Install/update Paseo desktop AppImage | User | `--check`, `--remove`, `--tag <tag>`, `-n` |
-| `services:sunshine` | Sunshine GameStream server for Moonlight | User / Session | `--remove`, `-n` |
+| `services:sunshine:arch` | Sunshine GameStream server on vanilla Arch Linux (LizardByte repo) | User / Session | `--remove`, `-n` |
+| `services:sunshine:cachy` | Sunshine GameStream server on CachyOS (`cachyos` repo) | User / Session | `--remove`, `-n` |
+| `services:sunshine:omarchy` | Sunshine GameStream server on Omarchy (`omarchy` repo) | User / Session | `--remove`, `-n` |
 | `services:omniroute` | OmniRoute AI gateway (Podman Quadlet pod: app + Redis, loopback-only) | User (Quadlet) | `--tailscale`, `--reconfigure`, `--remove`, `-n` |
 | `services:omniroute:update` | Back up, pull latest images, restart the OmniRoute pod | User (Quadlet) | `--no-backup`, `-n` |
 | `services:omniroute:backup` | Back up OmniRoute data dir + env file to a timestamped tarball | User | `--dest <dir>`, `-n` |
 
 ## Design & Architecture
+
+### Distro-Specific Variants (`services:<service>:<distro>`)
+Most services use a single `setup.sh` entrypoint (`services:<service>`). Separate per-distro scripts (`<distro>.sh` -> `services:<service>:<distro>`) are used only when necessary—for example, when a package is missing from official distro repos or when systemd session startup depends on the host's graphical environment. Sunshine uses this pattern because it is not in the official Arch repositories and its autostart and capture settings differ between Omarchy and `cachy-dots` setups. This pattern may also extend to non-Arch distributions in the future.
 
 ### System vs. User Services
 - **System services (`incus`, `kanata`)**:
@@ -32,8 +37,9 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 
 ### Graphical Session Autostart Hooks
 Services that depend on active graphical displays (e.g., Sunshine) hook into:
-- **i3**: `~/.config/i3/conf.d/06-services.conf`
-- **Hyprland**: `~/.config/hypr/cachy-services.lua` (loaded dynamically by `~/.config/hypr/cachy.lua`)
+- **Omarchy (Hyprland)**: `~/.config/hypr/autostart.lua` (loaded by `~/.config/hypr/hyprland.lua`)
+- **i3 (`cachy-dots`)**: `~/.config/i3/conf.d/06-services.conf`
+- **Hyprland (`cachy-dots`)**: `~/.config/hypr/cachy-services.lua` (loaded dynamically by `~/.config/hypr/cachy.lua`)
 
 ### Assets & Configurations
 Auxiliary service configurations, unit files, and layout templates are maintained under `lib/services/<service>/`:
