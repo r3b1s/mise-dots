@@ -16,8 +16,11 @@ readonly LEGACY_BEGIN='# >>> cachy-dots lizardbyte >>>'
 readonly LEGACY_END='# <<< cachy-dots lizardbyte <<<'
 
 readonly CONFIG_DIR="${CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}}"
+readonly BIN_DIR="${BIN_DIR:-$HOME/.local/bin}"
 readonly SERVICE_SRC="${MISE_TASK_DIR}/../../../lib/services/sunshine/sunshine.service"
 readonly SERVICE_DST="$CONFIG_DIR/systemd/user/sunshine.service"
+readonly LAUNCHER_SRC="${MISE_TASK_DIR}/../../../lib/services/sunshine/sunshine-launch.sh"
+readonly LAUNCHER_DST="$BIN_DIR/sunshine-launch"
 readonly I3_SERVICES="$CONFIG_DIR/i3/conf.d/06-services.conf"
 readonly HYPR_SERVICES="$CONFIG_DIR/hypr/cachy-services.lua"
 readonly SUNSHINE_CONF="$CONFIG_DIR/sunshine/sunshine.conf"
@@ -173,6 +176,8 @@ ensure_uinput() {
 }
 
 install_service() {
+  copy_file "$LAUNCHER_SRC" "$LAUNCHER_DST" 0755
+
   local changed=0
   if [[ ! -f "$SERVICE_DST" ]] || [[ -L "$SERVICE_DST" ]] \
     || ! cmp -s "$SERVICE_SRC" "$SERVICE_DST" \
@@ -325,6 +330,7 @@ do_remove() {
   local had_service=0
   [[ -e "$SERVICE_DST" || -L "$SERVICE_DST" ]] && had_service=1
   remove_path "$SERVICE_DST"
+  remove_path "$LAUNCHER_DST"
   if (( had_service )) && (( ! DRY_RUN )) && command -v systemctl >/dev/null 2>&1; then
     systemctl --user daemon-reload 2>/dev/null || true
   fi

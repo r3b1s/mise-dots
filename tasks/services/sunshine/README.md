@@ -16,7 +16,13 @@ Sunshine is split into per-distro scripts (`services:sunshine:<distro>`) rather 
 | `services:sunshine:cachy` | CachyOS | `cachyos/sunshine` | `~/.config/i3/conf.d/06-services.conf`, `~/.config/hypr/cachy-services.lua` | Initializes `x11` or `wlr` from `~/.config/cachy-dots/session` |
 | `services:sunshine:omarchy` | Omarchy | `omarchy/sunshine` | `~/.config/hypr/autostart.lua` (`o.exec_on_start(...)`) | Sets `capture = wlr` (and migrates `x11` -> `wlr`) |
 
-All three tasks install the shared targetless unit template from `lib/services/sunshine/sunshine.service` to `~/.config/systemd/user/sunshine.service` and ensure the `uinput` kernel module is available.
+All three tasks install the shared targetless unit template from `lib/services/sunshine/sunshine.service` to `~/.config/systemd/user/sunshine.service`, install the dynamic primary-GPU launcher (`lib/services/sunshine/sunshine-launch.sh`) to `~/.local/bin/sunshine-launch`, and ensure the `uinput` kernel module is available.
+
+## Dynamic Primary-GPU Selection
+
+`sunshine.service` invokes `~/.local/bin/sunshine-launch`, which resolves the active primary display GPU at service start time (`AQ_DRM_DEVICES` -> `WLR_DRM_DEVICES` -> sole DRM card with connected displays -> `boot_vga=1`):
+- **AMD / Intel primary (`amdgpu`, `radeon`, `i915`, `xe`)**: sets `encoder = vaapi` and `adapter_name` to that card's `/dev/dri/renderD*` node in `sunshine.conf`, and hides CUDA/NVIDIA devices (`CUDA_VISIBLE_DEVICES=""`, `NVIDIA_VISIBLE_DEVICES=none`) so Sunshine never probes or allocates on a headless secondary NVIDIA GPU.
+- **NVIDIA primary (`nvidia`)**: sets `encoder = nvenc` and clears `adapter_name` so Sunshine encodes on the active NVIDIA GPU.
 
 ## Usage
 
