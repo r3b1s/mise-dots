@@ -1,0 +1,5 @@
+# harness-specific artifacts
+.claude
+.codex
+.commandcode
+.agents
