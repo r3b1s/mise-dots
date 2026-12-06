@@ -153,7 +153,10 @@ version=$("$bin" --version 2>/dev/null | head -n 1) || version=unknown
     echo
     echo "Normalized agentsview data only; the agents' own session files are not included."
     echo
-    echo "Restore on any host:"
+    echo "Restore on any host with mise-dots (verifies, swaps the data dir, restarts the service):"
+    echo "  mise run services:agentsview:restore <this archive>"
+    echo
+    echo "Or by hand:"
     echo "  1. Install agentsview (mise run services:agentsview) and stop it:"
     echo "       systemctl --user stop agentsview"
     echo "  2. Check the files:  sha256sum -c SHA256SUMS   (run inside this directory)"
