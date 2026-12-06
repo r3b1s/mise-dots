@@ -21,6 +21,7 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 | `services:omniroute:update` | Back up, pull latest images, restart the OmniRoute pod | User (Quadlet) | `--no-backup`, `-n` |
 | `services:omniroute:backup` | Back up OmniRoute data dir + env file to a timestamped tarball | User | `--dest <dir>`, `-n` |
 | `services:agentsview` | agentsview web UI user service (latest linux amd64 release, checksum-verified, `127.0.0.1:8780`, no browser); rerun to update | User | `--port <port>`, `--remove`, `-n` |
+| `services:agentsview:backup` | Stop agentsview, archive its normalized data (`sessions.db`, `assets/`, `config.toml`, install ID; no raw agent files) with checksums and restore notes, restart it | User | `--dest <dir>` (default: cwd), `-n` |
 
 ## Design & Architecture
 
