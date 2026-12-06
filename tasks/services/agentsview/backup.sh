@@ -52,10 +52,16 @@ for tool in tar sha256sum df du; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required"
 done
 
-present=()
-for item in "${keep[@]}"; do
-    [ -e "$data_dir/$item" ] && present+=("$item")
-done
+# Which of those exist right now. Call again after stopping the service: a clean SQLite
+# shutdown checkpoints sessions.db-wal into sessions.db and deletes the -wal/-shm files.
+list_present() {
+    present=()
+    local item
+    for item in "${keep[@]}"; do
+        if [ -e "$data_dir/$item" ]; then present+=("$item"); fi
+    done
+}
+list_present
 
 if command -v zstd >/dev/null 2>&1; then
     ext=tar.zst; compress=(zstd -T0 -q)
@@ -69,7 +75,7 @@ archive="$dest/$name.$ext"
 
 size=$(cd "$data_dir" && du -scb -- "${present[@]}" | awk 'END { print $1 }')
 say "Backing up $data_dir ($(numfmt --to=iec "$size" 2>/dev/null || echo "$size bytes")) to $archive"
-say "Including: ${present[*]}"
+[ "$dry" = 0 ] || say "Including: ${present[*]}"
 
 service_active=0
 if command -v systemctl >/dev/null 2>&1 && systemctl --user is-active --quiet "$UNIT" 2>/dev/null; then
@@ -118,9 +124,11 @@ if pgrep -u "$(id -u)" -x agentsview >/dev/null 2>&1; then
 fi
 
 # ── 2. Copy into the backup directory ─────────────────────────────────────────
+list_present
+[ -f "$data_dir/sessions.db" ] || die "$data_dir/sessions.db disappeared after stopping $UNIT"
 stage="$work/$name"
 mkdir -p "$stage"
-say "Copying into $name/"
+say "Copying into $name/: ${present[*]}"
 for item in "${present[@]}"; do
     cp -a -- "$data_dir/$item" "$stage/"
 done
