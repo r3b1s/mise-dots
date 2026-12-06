@@ -20,6 +20,7 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 | `services:omniroute` | OmniRoute AI gateway (Podman Quadlet pod: app + Redis, loopback-only) | User (Quadlet) | `--tailscale`, `--reconfigure`, `--remove`, `-n` |
 | `services:omniroute:update` | Back up, pull latest images, restart the OmniRoute pod | User (Quadlet) | `--no-backup`, `-n` |
 | `services:omniroute:backup` | Back up OmniRoute data dir + env file to a timestamped tarball | User | `--dest <dir>`, `-n` |
+| `services:agentsview` | agentsview web UI user service (latest linux amd64 release, checksum-verified, `127.0.0.1:8780`, no browser); rerun to update | User | `--port <port>`, `--remove`, `-n` |
 
 ## Design & Architecture
 
@@ -30,7 +31,7 @@ Most services use a single `setup.sh` entrypoint (`services:<service>`). Separat
 - **System services (`incus`, `kanata`)**:
   - Run with root privilege or dedicated unprivileged system users (`kanata`, `incus-admin`).
   - Configure device permissions via `/etc/udev/rules.d/`, kernel modules via `/etc/modules-load.d/`, and user accounts via `/etc/sysusers.d/`.
-- **User services (`paseo`, `sunshine`, `syncthing`)**:
+- **User services (`agentsview`, `paseo`, `sunshine`, `syncthing`)**:
   - Run within the user session (`systemctl --user` or Podman rootless Quadlet).
   - Placed in `~/.config/systemd/user/` or `~/.config/containers/systemd/`.
   - Supervised by systemd without needing root privileges.
@@ -44,6 +45,7 @@ Services that depend on active graphical displays (e.g., Sunshine) hook into:
 ### Assets & Configurations
 Auxiliary service configurations, unit files, and layout templates are maintained under `lib/services/<service>/`:
 - `lib/services/kanata/`: `enthium.kbd`, `kanata.service`, `sysusers.conf`, `udev.rules`, `modules-load.conf`
+- `lib/services/agentsview/`: `agentsview.service` (`@PORT@` filled in by `setup.sh`)
 - `lib/services/paseo/`: `paseo.service`
 - `lib/services/sunshine/`: `sunshine.service`
 - `lib/services/syncthing/`: `syncthing.container`

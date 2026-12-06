@@ -1,0 +1,28 @@
+[Unit]
+Description=agentsview - web UI and session sync for AI coding agents
+Documentation=https://agentsview.io/docs/
+After=network.target
+
+[Service]
+Type=simple
+
+# Make user CLIs (git, gh, mise shims, ...) available for git/GitHub outcome reports
+Environment="PATH=%h/.local/share/mise/shims:%h/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+# Foreground server: web UI, API, and session sync in one process. Loopback only, no
+# browser. Everything else is agentsview's default (~/.agentsview/config.toml).
+# --replace takes over from a daemon an earlier `agentsview` CLI call started in the background.
+# @PORT@ is filled in by tasks/services/agentsview/setup.sh.
+ExecStart=%h/.local/bin/agentsview serve --host 127.0.0.1 --port @PORT@ --no-browser --replace
+
+# Restart policy: serve exits 1 when another compatible server holds the data directory,
+# so systemd retries; stays stopped on manual stop or disable
+Restart=on-failure
+RestartSec=5
+
+TimeoutStopSec=30
+KillMode=control-group
+KillSignal=SIGTERM
+
+[Install]
+WantedBy=default.target
