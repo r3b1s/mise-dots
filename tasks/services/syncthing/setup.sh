@@ -35,13 +35,6 @@ if [ "$(id -u)" -eq 0 ]; then
 fi
 
 UNIT=syncthing.service
-# The retired Podman Quadlet setup; its generated unit shadows the package's
-# syncthing.service, so it has to go before this one can run.
-quadlet="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/syncthing.container"
-
-if [ -f "$quadlet" ]; then
-    die "the containerized Syncthing is still installed ($quadlet); run: mise run services:syncthing:migrate"
-fi
 
 # ── Removal ───────────────────────────────────────────────────────────────────
 if [ "$remove" = 1 ]; then
