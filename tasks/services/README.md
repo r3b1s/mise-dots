@@ -9,6 +9,7 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 | Task | Description | Type | Key Flags |
 |---|---|---|---|
 | `services:syncthing` | Syncthing from the Arch repos as a systemd user service, tailnet-only (listens on the Tailscale address; no discovery, relays or NAT) | User | `--reconfigure`, `--remove`, `-n` |
+| `services:syncthing:migrate` | One-shot move from the retired Podman Quadlet Syncthing to the native service (same device ID, config and index; old state kept as a backup) | User | `-n` |
 | `services:incus` | Incus system-container and VM manager daemon setup | System | `--ui`, `--remove`, `-n` |
 | `services:kanata` | Kanata keyboard remapper with enthium layout | System | `--remove`, `-n` |
 | `services:paseo` | Paseo AI coding agent daemon user service | User | `--netbird`, `--tailscale`, `--remove`, `-n` |
