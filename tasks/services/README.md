@@ -8,7 +8,7 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 
 | Task | Description | Type | Key Flags |
 |---|---|---|---|
-| `services:syncthing` | Rootless Syncthing Podman Quadlet container bound to Tailscale | User (Quadlet) | `--reconfigure`, `--remove`, `-n` |
+| `services:syncthing` | Syncthing from the Arch repos as a systemd user service, tailnet-only (listens on the Tailscale address; no discovery, relays or NAT) | User | `--reconfigure`, `--remove`, `-n` |
 | `services:incus` | Incus system-container and VM manager daemon setup | System | `--ui`, `--remove`, `-n` |
 | `services:kanata` | Kanata keyboard remapper with enthium layout | System | `--remove`, `-n` |
 | `services:paseo` | Paseo AI coding agent daemon user service | User | `--netbird`, `--tailscale`, `--remove`, `-n` |
@@ -50,7 +50,6 @@ Auxiliary service configurations, unit files, and layout templates are maintaine
 - `lib/services/agentsview/`: `agentsview.service` (`@PORT@` filled in by `setup.sh`)
 - `lib/services/paseo/`: `paseo.service`
 - `lib/services/sunshine/`: `sunshine.service`
-- `lib/services/syncthing/`: `syncthing.container`
 
 ### Common Flags
 All service tasks implement standard CLI flags:

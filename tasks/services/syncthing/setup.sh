@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-#MISE description="Install rootless Syncthing Quadlet container (Arch-based)"
+#MISE description="Install Syncthing from the Arch repos and run it as a systemd user service bound to Tailscale"
 #MISE alias="services:syncthing"
-#USAGE flag "--reconfigure" help="Prompt again for Tailscale IPv4 address"
-#USAGE flag "--remove" help="Stop service and remove container unit"
-#USAGE flag "-n --dry-run" help="Preview actions without modifying system"
+#USAGE flag "--reconfigure" help="Prompt again for the Tailscale IPv4 address to listen on"
+#USAGE flag "--remove" help="Stop and disable the service (keeps the package, ~/Sync and Syncthing's state)"
+#USAGE flag "-n --dry-run" help="Preview actions without modifying the system"
 set -euo pipefail
 
 source "${MISE_TASK_DIR}/../../../lib/common.sh"
@@ -31,48 +31,59 @@ for arg in "$@"; do
 done
 
 if [ "$(id -u)" -eq 0 ]; then
-    die "run this as your own user, not root: the container is rootless"
+    die "run this as your own user, not root: syncthing runs as a user service"
 fi
 
-template="${MISE_TASK_DIR}/../../../lib/services/syncthing/syncthing.container"
-dest="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/syncthing.container"
+UNIT=syncthing.service
+# The retired Podman Quadlet setup; its generated unit shadows the package's
+# syncthing.service, so it has to go before this one can run.
+quadlet="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd/syncthing.container"
+
+if [ -f "$quadlet" ]; then
+    die "the containerized Syncthing is still installed ($quadlet); run: mise run services:syncthing:migrate"
+fi
 
 # ── Removal ───────────────────────────────────────────────────────────────────
 if [ "$remove" = 1 ]; then
-    say "Stopping and removing Syncthing Quadlet container..."
-    if command -v systemctl >/dev/null 2>&1; then
-        if systemctl --user is-active --quiet syncthing.service 2>/dev/null; then
-            say "Stopping syncthing.service"
-            run systemctl --user stop syncthing.service
-        fi
+    if systemctl --user -q is-enabled "$UNIT" 2>/dev/null || systemctl --user -q is-active "$UNIT" 2>/dev/null; then
+        say "stopping and disabling $UNIT"
+        run systemctl --user disable --now "$UNIT"
+    else
+        say "$UNIT is not enabled or running"
     fi
-    if [ -f "$dest" ]; then
-        say "Removing $dest"
-        run rm -f "$dest"
-        command -v systemctl >/dev/null 2>&1 && run systemctl --user daemon-reload
-    fi
-    say "Syncthing container unit removed. Data in ~/Sync and ~/.local/share/syncthing-container is preserved."
+    say "kept the syncthing package, ~/Sync and Syncthing's state; to uninstall: sudo pacman -Rns syncthing"
     exit 0
 fi
 
-# ── Prerequisites ─────────────────────────────────────────────────────────────
-if ! command -v podman >/dev/null 2>&1 || ! command -v pasta >/dev/null 2>&1; then
-    say "Installing podman and passt (needed for rootless quadlet networking)..."
-    run sudo pacman -S --needed --noconfirm podman passt
+# ── Package ───────────────────────────────────────────────────────────────────
+if ! pacman -Q syncthing >/dev/null 2>&1; then
+    say "installing syncthing"
+    run sudo pacman -S --needed --noconfirm syncthing
 fi
 
+# Where this syncthing keeps config.xml and its keys (~/.local/state/syncthing).
+config_dir() {
+    local f=
+    command -v syncthing >/dev/null 2>&1 &&
+        f=$(syncthing paths | awk '/^Configuration file:/ { getline; sub(/^[ \t]+/, ""); print; exit }')
+    if [ -n "$f" ]; then dirname -- "$f"; else echo "${XDG_STATE_HOME:-$HOME/.local/state}/syncthing"; fi
+}
+cfg_dir=$(config_dir)
+cfg="$cfg_dir/config.xml"
+
+# ── Tailscale address ─────────────────────────────────────────────────────────
 # The IPv4 address on tailscale0 right now, or nothing when Tailscale is down.
 tailscale0_ip() {
     ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{ split($4, a, "/"); print a[1]; exit }'
 }
 
-# The address the installed unit publishes 22000 on, or nothing.
-installed_ip() {
-    [ -f "$dest" ] || return 0
-    sed -n 's|^PublishPort=\([0-9.]*\):22000:22000/tcp$|\1|p' "$dest"
+# The address config.xml listens on, or nothing.
+configured_ip() {
+    [ -f "$cfg" ] || return 0
+    sed -n 's|.*<listenAddress>tcp://\([0-9.]*\):22000</listenAddress>.*|\1|p' "$cfg" | head -n1
 }
 
-# Prints the Tailscale IPv4 address to publish on (stdout); prompts go to stderr.
+# Prints the Tailscale IPv4 address to listen on (stdout); prompts go to stderr.
 ask_tailscale_ip() {
     local def answer o ok
     local octet='(0|[1-9][0-9]{0,2})'
@@ -100,43 +111,81 @@ ask_tailscale_ip() {
 }
 
 ip=
-[ "$reconfigure" = 1 ] || ip=$(installed_ip)
+[ "$reconfigure" = 1 ] || ip=$(configured_ip)
 if [ -n "$ip" ]; then
-    say "Tailscale address: $ip (from the installed unit; --reconfigure to change)"
+    say "Tailscale address: $ip (from $cfg; --reconfigure to change)"
 else
     ip=$(ask_tailscale_ip)
 fi
 current=$(tailscale0_ip)
-[ "$ip" = "$current" ] || warn "tailscale0 has ${current:-no address} now, not $ip; syncthing will retry until $ip is up"
+[ "$ip" = "$current" ] || warn "tailscale0 has ${current:-no address} now, not $ip; syncthing retries the listener until $ip is up"
 
-rendered=$(mktemp)
-trap 'rm -f "$rendered"' EXIT
-sed "s/@TAILSCALE_IP@/$ip/g" "$template" > "$rendered"
-
-changed=1
-cmp -s "$rendered" "$dest" 2>/dev/null && changed=0
-if [ "$changed" = 1 ]; then
-    say "writing $dest"
-    [ "$dry" = 1 ] && { diff -u "$dest" "$rendered" 2>/dev/null || true; }
-    run mkdir -p "$(dirname "$dest")" "$HOME/Sync"
-    run install -m 0644 "$rendered" "$dest"
-    run systemctl --user daemon-reload
+# ── First run: keys and config ────────────────────────────────────────────────
+# Generate before the first start and pin it to the tailnet in the file, so
+# syncthing never listens on 0.0.0.0 or announces itself, not even briefly.
+if [ ! -f "$cfg" ]; then
+    say "generating keys and config in $cfg_dir"
+    run env STNODEFAULTFOLDER=1 syncthing generate --no-port-probing
+    run sed -i \
+        -e "s|<listenAddress>[^<]*</listenAddress>|<listenAddress>tcp://$ip:22000</listenAddress>|" \
+        -e 's|<globalAnnounceEnabled>true<|<globalAnnounceEnabled>false<|' \
+        -e 's|<localAnnounceEnabled>true<|<localAnnounceEnabled>false<|' \
+        -e 's|<relaysEnabled>true<|<relaysEnabled>false<|' \
+        -e 's|<natEnabled>true<|<natEnabled>false<|' \
+        "$cfg"
+    run mkdir -p "$HOME/Sync"
 fi
 
-if systemctl --user -q is-active syncthing.service 2>/dev/null; then
-    if [ "$changed" = 1 ]; then
-        say "restarting syncthing.service"
-        run systemctl --user restart syncthing.service
-    fi
+# ── Service ───────────────────────────────────────────────────────────────────
+if ! systemctl --user -q is-enabled "$UNIT" 2>/dev/null; then
+    say "enabling $UNIT"
+    run systemctl --user enable "$UNIT"
+fi
+if ! systemctl --user -q is-active "$UNIT" 2>/dev/null; then
+    say "starting $UNIT"
+    run systemctl --user start "$UNIT"
+fi
+
+# ── Settings (re-applied on every run) ────────────────────────────────────────
+# Tailnet only, by configuration: listen on the Tailscale address, no global or
+# local discovery, relays, NAT traversal, crash or usage reports. Peers are
+# dialed only at the static addresses given to them.
+options=$(printf '{"listenAddresses":["tcp://%s:22000"],"globalAnnounceEnabled":false,"localAnnounceEnabled":false,"relaysEnabled":false,"natEnabled":false,"crashReportingEnabled":false,"urAccepted":-1,"startBrowser":false}' "$ip")
+
+if [ "$dry" = 1 ]; then
+    echo "+ PATCH /rest/config/options $options"
 else
-    say "starting syncthing.service (the first start pulls the image)"
-    run systemctl --user start syncthing.service
+    key=$(sed -n 's|.*<apikey>\(.*\)</apikey>.*|\1|p' "$cfg")
+    gui=$(sed -n '/<gui /,/<\/gui>/s|.*<address>\(.*\)</address>.*|\1|p' "$cfg")
+    tls=$(sed -n 's|.*<gui [^>]*tls="\([a-z]*\)".*|\1|p' "$cfg")
+    [ -n "$key" ] && [ -n "$gui" ] || die "no API key or GUI address in $cfg"
+    case $gui in
+        127.*|localhost:*|\[::1\]:*) ;;
+        *) warn "the GUI listens on $gui, not loopback; change it under Actions > Settings > GUI" ;;
+    esac
+    case $gui in 0.0.0.0:*) gui="127.0.0.1:${gui#*:}" ;; esac
+    base="http://$gui"; [ "$tls" = true ] && base="https://$gui"
+    api() { curl -fsSk -H "X-API-Key: $key" "$base/rest/$1" "${@:2}"; }
+
+    for _ in $(seq 30); do
+        api noauth/health >/dev/null 2>&1 && break
+        sleep 1
+    done
+    api noauth/health >/dev/null || die "syncthing did not come up at $base; see: journalctl --user -u $UNIT"
+
+    say "applying tailnet-only settings"
+    api config/options -X PATCH -H 'Content-Type: application/json' -d "$options" >/dev/null
+    if api config/restart-required | grep -q '"requiresRestart": *true'; then
+        say "restarting $UNIT to apply them"
+        systemctl --user restart "$UNIT"
+    fi
 fi
 
 if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
     warn "syncthing stops when you log out; to keep it running: loginctl enable-linger"
 fi
-say "GUI: http://127.0.0.1:8384 (set a GUI password; add $HOME/Sync as the folder)"
+gui_url=${base:-http://127.0.0.1:8384}
+say "GUI: $gui_url (set a GUI password; add $HOME/Sync as the folder on a new host)"
 say "give each remote device a static address (Edit > Advanced > Addresses):"
-say "  tcp://<peer Tailscale IP>:22000, quic://<peer Tailscale IP>:22000"
-say "and give this host's to the peers: tcp://$ip:22000, quic://$ip:22000"
+say "  tcp://<peer Tailscale IP>:22000"
+say "and give this host's to the peers: tcp://$ip:22000"
