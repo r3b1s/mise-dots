@@ -9,6 +9,10 @@ Description=OmniRoute AI gateway pod (app + Redis)
 
 [Pod]
 PodName=omniroute
+# Containers that join a pod cannot set their own user namespace, so it lives
+# here. keep-id maps your UID to the same UID inside, so the app's `node` user
+# (UID 1000) can write the bind-mounted data dir.
+UserNS=keep-id
 # Rendered by tasks/services/omniroute/setup.sh: one PublishPort line per
 # bind address (127.0.0.1 always, plus the Tailnet IP with --tailscale) for
 # each of the dashboard, API and live-WS ports from ~/.config/omniroute/.env.

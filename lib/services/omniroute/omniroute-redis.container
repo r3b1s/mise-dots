@@ -8,7 +8,6 @@ Description=OmniRoute Redis (rootless podman)
 ContainerName=omniroute-redis
 Image=docker.io/library/redis:8-alpine
 Pod=omniroute.pod
-UserNS=keep-id
 Volume=omniroute-redis-data:/data
 Exec=redis-server --save 60 1 --loglevel warning
 HealthCmd=CMD-SHELL, redis-cli ping | grep -q PONG

@@ -15,7 +15,6 @@ After=omniroute-redis.service
 ContainerName=omniroute
 Image=docker.io/cheaperinference/omniroute:latest
 Pod=omniroute.pod
-UserNS=keep-id
 Environment=DATA_DIR=/app/data
 Environment=REDIS_URL=redis://127.0.0.1:6379
 EnvironmentFile=%h/.config/omniroute/.env
