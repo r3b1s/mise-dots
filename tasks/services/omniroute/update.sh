@@ -45,9 +45,22 @@ else
 fi
 
 # ── 2. Pull ───────────────────────────────────────────────────────────────────
-say "Pulling docker.io/diegosouzapw/omniroute:latest and docker.io/library/redis:8-alpine..."
-run podman pull docker.io/diegosouzapw/omniroute:latest
-run podman pull docker.io/library/redis:8-alpine
+# Pull exactly what the installed units run; warn when the repo has moved on.
+lib="$HERE/../../../lib/services/omniroute"
+quadlet_dir="${XDG_CONFIG_HOME:-$HOME/.config}/containers/systemd"
+images=()
+for unit in omniroute-app.container omniroute-redis.container; do
+    image=$(sed -n 's/^Image=//p' "$quadlet_dir/$unit" 2>/dev/null | tail -n 1)
+    [ -n "$image" ] || die "no Image= in $quadlet_dir/$unit: rerun 'mise run services:omniroute'"
+    images+=("$image")
+    cmp -s "$lib/$unit" "$quadlet_dir/$unit" \
+        || warn "$unit differs from the repo copy: rerun 'mise run services:omniroute' to apply it"
+done
+
+say "Pulling ${images[*]}..."
+for image in "${images[@]}"; do
+    run podman pull "$image"
+done
 
 # ── 3. Restart ────────────────────────────────────────────────────────────────
 if systemctl --user -q is-active omniroute-pod.service 2>/dev/null; then

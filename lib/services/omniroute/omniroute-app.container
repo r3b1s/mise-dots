@@ -3,7 +3,8 @@
 # needs the env file. Templates: none — setup.sh renders the pod's PublishPort
 # lines separately and installs this file verbatim.
 # Data ($HOME/.local/share/omniroute/data) is bind-mounted over /app/data so the
-# repo checkout never holds runtime state; image is docker.io/diegosouzapw/omniroute:latest.
+# repo checkout never holds runtime state; image is docker.io/cheaperinference/omniroute:latest
+# (the official image; docker.io/diegosouzapw/omniroute only keeps old tags and :next).
 
 [Unit]
 Description=OmniRoute AI gateway (app, rootless podman)
@@ -12,7 +13,7 @@ After=omniroute-redis.service
 
 [Container]
 ContainerName=omniroute
-Image=docker.io/diegosouzapw/omniroute:latest
+Image=docker.io/cheaperinference/omniroute:latest
 Pod=omniroute.pod
 UserNS=keep-id
 Environment=DATA_DIR=/app/data
