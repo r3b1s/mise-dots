@@ -1,8 +1,7 @@
 # OmniRoute pod (app + Redis), as Quadlet units.
-# Template: tasks/services/omniroute/setup.sh fills in @BIND@, @DASHBOARD_PORT@,
-# @API_PORT@ and @LIVE_WS_PORT@, then installs this file together with
-# omniroute-app.container and omniroute-redis.container to
-# ~/.config/containers/systemd/.
+# Template: tasks/services/omniroute/setup.sh replaces @PUBLISH_PORTS@, then
+# installs this file together with omniroute-app.container and
+# omniroute-redis.container to ~/.config/containers/systemd/.
 # Dashboard: http://127.0.0.1:20128 (or http://<tailscale-ip>:20128 with --tailscale).
 
 [Unit]
@@ -12,7 +11,8 @@ Description=OmniRoute AI gateway pod (app + Redis)
 PodName=omniroute
 # Rendered by tasks/services/omniroute/setup.sh: one PublishPort line per
 # bind address (127.0.0.1 always, plus the Tailnet IP with --tailscale) for
-# each of the dashboard, API and live-WS ports.
+# each of the dashboard, API and live-WS ports from ~/.config/omniroute/.env.
+# Host and container port are the same: the app listens on those env values.
 @PUBLISH_PORTS@
 
 [Service]

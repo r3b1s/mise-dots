@@ -178,13 +178,17 @@ if [ "$tailscale" = 1 ]; then
     fi
 fi
 
+# The app container reads the same env file and listens on these ports itself,
+# so publish each one at the same number on both sides (as upstream compose does).
+# Dashboard and API may share one port upstream; publish it only once then.
+ports=$(printf '%s\n' "$dashboard_port" "$api_port" "$live_ws_port" | awk '!seen[$0]++')
 pubfile=$(mktemp)
 trap 'rm -f "$pubfile"' EXIT
 {
     for b in "${binds[@]}"; do
-        printf 'PublishPort=%s:%s:20128\n' "$b" "$dashboard_port"
-        printf 'PublishPort=%s:%s:20129\n' "$b" "$api_port"
-        printf 'PublishPort=%s:%s:20132\n' "$b" "$live_ws_port"
+        for p in $ports; do
+            printf 'PublishPort=%s:%s:%s\n' "$b" "$p" "$p"
+        done
     done
 } > "$pubfile"
 
