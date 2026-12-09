@@ -17,6 +17,11 @@ Image=docker.io/cheaperinference/omniroute:latest
 Pod=omniroute.pod
 Environment=DATA_DIR=/app/data
 Environment=REDIS_URL=redis://127.0.0.1:6379
+# The API bridge and live-WS server default to 127.0.0.1 inside the container,
+# where the pod's published ports cannot reach them. Exposure stays decided by
+# the PublishPort addresses in omniroute.pod (loopback, plus Tailnet on request).
+Environment=API_HOST=0.0.0.0
+Environment=LIVE_WS_HOST=0.0.0.0
 EnvironmentFile=%h/.config/omniroute/.env
 Volume=%h/.local/share/omniroute/data:/app/data
 HealthCmd=node healthcheck.mjs
