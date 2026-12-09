@@ -228,14 +228,26 @@ if [ "$changed" = 1 ]; then
     run systemctl --user daemon-reload
 fi
 
+# Pull up front, with visible progress, rather than inside the units' start
+# timeout: the app image is large.
+for src in omniroute-app.container omniroute-redis.container; do
+    image=$(sed -n 's/^Image=//p' "$lib/$src" | tail -n 1)
+    if ! podman image exists "$image" 2>/dev/null; then
+        say "pulling $image"
+        run podman pull "$image"
+    fi
+done
+
+# Quadlet units are generated, so they cannot be enabled: their [Install]
+# WantedBy=default.target already starts them with the user session.
 if systemctl --user -q is-active omniroute-pod.service 2>/dev/null; then
     if [ "$changed" = 1 ]; then
-        say "restarting omniroute-pod.service (the first start pulls the images)"
+        say "restarting omniroute-pod.service"
         run systemctl --user restart omniroute-pod.service
     fi
 else
-    say "enabling and starting omniroute-pod.service (the first start pulls the images)"
-    run systemctl --user enable --now omniroute-pod.service
+    say "starting omniroute-pod.service"
+    run systemctl --user start omniroute-pod.service
 fi
 
 if [ "$(loginctl show-user "$USER" -p Linger --value 2>/dev/null)" != yes ]; then
