@@ -25,7 +25,11 @@ HealthCmd=CMD-SHELL, node healthcheck.mjs || exit 1
 HealthInterval=30s
 HealthTimeout=5s
 HealthRetries=3
-HealthStartPeriod=20s
+# The first boot runs every DB migration before the app answers (upstream
+# measured 64-103 s); match the image's own 180 s start period.
+HealthStartPeriod=180s
+# Upstream compose: stop_grace_period 40s, so in-flight requests can drain.
+StopTimeout=40
 DropCapability=ALL
 NoNewPrivileges=true
 Tmpfs=/tmp
