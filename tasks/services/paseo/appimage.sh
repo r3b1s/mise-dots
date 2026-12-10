@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 #MISE description="Install or update Paseo desktop AppImage"
+#USAGE flag "--cli" help="Also link a paseo command in ~/.local/bin to the AppImage's bundled CLI (desktop-only hosts without @getpaseo/cli)"
 #USAGE flag "--check" help="Check if latest release is installed without changing anything"
 #USAGE flag "--remove" help="Remove Paseo desktop AppImage and desktop entry"
 #USAGE flag "--tag <tag>" help="Install specific release tag"
@@ -8,11 +9,13 @@ set -euo pipefail
 
 dry=0
 check=0
+cli=0
 remove=0
 tag=
 
 [[ "${usage_dry_run:-false}" == "true" ]] && dry=1
 [[ "${usage_check:-false}" == "true" ]] && check=1
+[[ "${usage_cli:-false}" == "true" ]] && cli=1
 [[ "${usage_remove:-false}" == "true" ]] && remove=1
 if [ -n "${usage_tag:-}" ]; then tag="$usage_tag"; fi
 
@@ -20,6 +23,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --tag)        tag=${2:?--tag needs a value}; shift ;;
         --check)      check=1 ;;
+        --cli)        cli=1 ;;
         --remove)     remove=1 ;;
         -n|--dry-run) dry=1 ;;
         *)            break ;;
@@ -39,6 +43,15 @@ APPS_DIR="$HOME/Applications"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
 ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
 DESKTOP_FILE="$DESKTOP_DIR/$SLUG.desktop"
+# --cli: ~/.local/bin/paseo -> ~/Applications/Paseo.AppImage -> Paseo-<version>-x86_64.AppImage.
+# The AppImage runs its bundled CLI whenever it gets arguments (what Paseo's own
+# "Install CLI" setting does on Linux), and the CLI looks for the desktop app at
+# ~/Applications/Paseo.AppImage, so the stable link serves both.
+STABLE_LINK="$APPS_DIR/Paseo.AppImage"
+CLI_LINK="$HOME/.local/bin/paseo"
+
+# Whether a path is a symlink this task made, pointing at the given target
+own_link() { [ -L "$1" ] && [ "$(readlink -- "$1")" = "$2" ]; }
 
 # Internal installer function: moves AppImage into ~/Applications with executable permissions
 install_appimage() {
@@ -77,6 +90,60 @@ remove_appimages() {
     done < <(find "$APPS_DIR" -maxdepth 1 -type f 2>/dev/null)
 }
 
+# Point the stable link at the installed AppImage and the paseo command at the
+# stable link. Done with --cli, and on every later run once the stable link
+# exists, so upgrades (services:paseo:upgrade) keep it on the current version.
+link_cli() {
+    local target=$1
+    if [ "$cli" = 0 ] && [ ! -L "$STABLE_LINK" ]; then
+        return 0
+    fi
+    if [ -e "$STABLE_LINK" ] && [ ! -L "$STABLE_LINK" ]; then
+        warn "$STABLE_LINK is a file, not this task's link; leaving the CLI alone"
+        return 0
+    fi
+    if own_link "$STABLE_LINK" "$target"; then
+        say "$STABLE_LINK -> ${target##*/}"
+    else
+        say "Linking $STABLE_LINK -> ${target##*/}"
+        run ln -sfn -- "$target" "$STABLE_LINK"
+    fi
+
+    if own_link "$CLI_LINK" "$STABLE_LINK"; then
+        say "$CLI_LINK -> $STABLE_LINK"
+    elif [ -e "$CLI_LINK" ] || [ -L "$CLI_LINK" ]; then
+        warn "$CLI_LINK exists and is not this task's link; leaving it (remove it and rerun with --cli)"
+        return 0
+    elif [ "$cli" = 1 ]; then
+        say "Linking $CLI_LINK -> $STABLE_LINK"
+        run mkdir -p -- "${CLI_LINK%/*}"
+        run ln -s -- "$STABLE_LINK" "$CLI_LINK"
+    else
+        return 0
+    fi
+
+    local found
+    case ":$PATH:" in
+        *":${CLI_LINK%/*}:"*)
+            found=$(command -v paseo 2>/dev/null || true)
+            if [ -n "$found" ] && [ "$found" != "$CLI_LINK" ]; then
+                warn "paseo on PATH is $found, which comes before $CLI_LINK"
+            fi ;;
+        *) warn "${CLI_LINK%/*} is not on PATH; add it to use the paseo command" ;;
+    esac
+}
+
+remove_cli() {
+    if own_link "$CLI_LINK" "$STABLE_LINK"; then
+        say "Removing $CLI_LINK"
+        run rm -f -- "$CLI_LINK"
+    fi
+    if [ -L "$STABLE_LINK" ]; then
+        say "Removing $STABLE_LINK"
+        run rm -f -- "$STABLE_LINK"
+    fi
+}
+
 refresh_desktop_database() {
     if command -v update-desktop-database >/dev/null 2>&1 && [ "$dry" = 0 ]; then
         update-desktop-database "$DESKTOP_DIR" 2>/dev/null || true
@@ -86,6 +153,7 @@ refresh_desktop_database() {
 # ── Removal ───────────────────────────────────────────────────────────────────
 if [ "$remove" = 1 ]; then
     say "Removing Paseo desktop app..."
+    remove_cli
     remove_appimages ""
     if [ -f "$DESKTOP_FILE" ]; then
         say "Removing $DESKTOP_FILE"
@@ -132,7 +200,7 @@ if [ "$check" = 1 ]; then
         say "$dest is installed and current"
         exit 0
     fi
-    installed=$(find "$APPS_DIR" -maxdepth 1 \( -name 'Paseo-*.AppImage' -o -name Paseo.AppImage \) \
+    installed=$(find "$APPS_DIR" -maxdepth 1 -type f \( -name 'Paseo-*.AppImage' -o -name Paseo.AppImage \) \
         -printf '%f\n' 2>/dev/null | sort -V | tail -n 1) || true
     if [ -z "$installed" ]; then
         say "No Paseo AppImage in $APPS_DIR"
@@ -169,6 +237,7 @@ fi
 if [ "$dry" = 1 ] && [ ! -f "$dest" ]; then
     echo "+ rewrite $DESKTOP_FILE from the AppImage's own entry, install its icons"
     remove_appimages "$dest"
+    link_cli "$dest"
     exit 0
 fi
 
@@ -240,6 +309,10 @@ fi
 
 # ── 5. What it replaces ───────────────────────────────────────────────────────
 remove_appimages "$dest"
+link_cli "$dest"
 
 printf '\n\033[1;32m✓ Paseo %s: %s\033[0m\n' "$version" "$dest"
 printf '  Desktop entry: %s (icon %s)\n' "$DESKTOP_FILE" "$entry_icon"
+if own_link "$CLI_LINK" "$STABLE_LINK"; then
+    printf '  CLI: %s\n' "$CLI_LINK"
+fi

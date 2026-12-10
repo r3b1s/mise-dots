@@ -13,7 +13,7 @@ All service tasks are non-destructive and strictly opt-in. None of these service
 | `services:kanata` | Kanata keyboard remapper with enthium layout | System | `--remove`, `-n` |
 | `services:paseo` | Paseo AI coding agent daemon user service | User | `--netbird`, `--tailscale`, `--remove`, `-n` |
 | `services:paseo:upgrade` | Upgrade Paseo CLI and desktop app | User | `-n` |
-| `services:paseo:appimage` | Install/update Paseo desktop AppImage | User | `--check`, `--remove`, `--tag <tag>`, `-n` |
+| `services:paseo:appimage` | Install/update Paseo desktop AppImage; `--cli` links `~/.local/bin/paseo` to its bundled CLI for desktop-only hosts | User | `--cli`, `--check`, `--remove`, `--tag <tag>`, `-n` |
 | `services:sunshine:arch` | Sunshine GameStream server on vanilla Arch Linux (LizardByte repo) | User / Session | `--remove`, `-n` |
 | `services:sunshine:cachy` | Sunshine GameStream server on CachyOS (`cachyos` repo) | User / Session | `--remove`, `-n` |
 | `services:sunshine:omarchy` | Sunshine GameStream server on Omarchy (`omarchy` repo) | User / Session | `--remove`, `-n` |
